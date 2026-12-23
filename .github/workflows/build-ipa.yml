@@ -1,0 +1,73 @@
+name: Build unsigned IPA (xtool)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+
+jobs:
+  build:
+    name: xtool build IPA
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain versions
+        run: |
+          xcodebuild -version
+          swift --version
+          xcrun -sdk iphoneos -show-sdk-path
+
+      - name: Install xtool
+        run: |
+          brew install xtool-org/tap/xtool
+          if ! command -v xtool >/dev/null; then
+            sudo ln -fs /Applications/xtool.app/Contents/Resources/bin/xtool /usr/local/bin/xtool
+          fi
+          xtool --version
+
+      - name: Materialize app icon
+        run: base64 -D -i Assets/AppIcon1024.png.b64 -o Assets/AppIcon1024.png && ls -lh Assets/AppIcon1024.png
+
+      - name: Stamp build number and commit
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" Info.plist || /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${{ github.run_number }}" Info.plist
+          /usr/libexec/PlistBuddy -c "Add :GitCommit string ${GITHUB_SHA::7}" Info.plist || /usr/libexec/PlistBuddy -c "Set :GitCommit ${GITHUB_SHA::7}" Info.plist
+
+      - name: Build unsigned IPA
+        run: xtool dev build --ipa -c release
+
+      - name: Find and verify IPA
+        id: ipa
+        run: |
+          IPA_PATH=$(find . -name '*.ipa' -not -path './.git/*' | head -1)
+          echo "Found: $IPA_PATH"
+          test -n "$IPA_PATH"
+          unzip -l "$IPA_PATH"
+          unzip -l "$IPA_PATH" | grep -E 'Payload/[^/]+\.app/[^/]+$'
+          echo "path=$IPA_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PromptKit-unsigned-ipa
+          path: ${{ steps.ipa.outputs.path }}
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "${{ steps.ipa.outputs.path }}" PromptKit.ipa
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest PromptKit.ipa --clobber
+            gh release edit latest --title "PromptKit $VERSION (build ${{ github.run_number }})" --notes "Unsigned IPA built from main (${GITHUB_SHA::7}). Sign it yourself." --latest
+          else
+            gh release create latest PromptKit.ipa --title "PromptKit $VERSION (build ${{ github.run_number }})" --notes "Unsigned IPA built from main (${GITHUB_SHA::7}). Sign it yourself." --latest
+          fi

@@ -32,7 +32,7 @@ jobs:
           xtool --version
 
       - name: Materialize app icon
-        run: base64 -D -i Assets/AppIcon1024.png.b64 -o Assets/AppIcon1024.png && ls -lh Assets/AppIcon1024.png
+        run: python3 scripts/inject-app-icon.py --materialize && ls -lh Assets/
 
       - name: Stamp build number and commit
         run: |
@@ -48,6 +48,7 @@ jobs:
           IPA_PATH=$(find . -name '*.ipa' -not -path './.git/*' | head -1)
           echo "Found: $IPA_PATH"
           test -n "$IPA_PATH"
+          python3 scripts/inject-app-icon.py "$IPA_PATH"
           unzip -l "$IPA_PATH"
           unzip -l "$IPA_PATH" | grep -E 'Payload/[^/]+\.app/[^/]+$'
           echo "path=$IPA_PATH" >> "$GITHUB_OUTPUT"

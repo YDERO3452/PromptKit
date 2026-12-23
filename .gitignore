@@ -4,3 +4,5 @@ xtool/
 *.ipa
 .DS_Store
 Assets/AppIcon1024.png
+Assets/AppIcon60x60@2x.png
+Assets/AppIcon60x60@3x.png

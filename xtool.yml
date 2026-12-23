@@ -1,0 +1,4 @@
+version: 1
+bundleID: com.zhao.promptkit
+infoPath: Info.plist
+iconPath: Assets/AppIcon1024.png
